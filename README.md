@@ -1,9 +1,9 @@
 # Income Classification: KNN vs AutoGluon AutoML on Census Data
 
 ## Overview
-A binary classification project predicting whether an individual earns more than $50K per year from US census demographic data, comparing a hand-tuned K-Nearest Neighbors classifier against an AutoGluon AutoML ensemble trained on identical splits.
+A binary classification project predicting whether an individual earns more than $50K per year from US census demographic data, comparing a cross-validated K-Nearest Neighbors classifier against an AutoGluon AutoML ensemble trained on identical splits.
 
-The manual KNN reached 83.81 percent accuracy. AutoGluon reached 87.38 percent in 43 seconds of training, and the gap between them is concentrated almost entirely in the minority class.
+The KNN reached 83.81 percent accuracy. AutoGluon reached 87.38 percent in 44 seconds of training, and the gap between them is concentrated almost entirely in the minority class.
 
 ## Dataset
 The UCI Adult census dataset: **48,842 records across 15 columns**, reduced to **45,222** after removing rows with missing values (encoded as `?` in the source file).
@@ -43,9 +43,13 @@ Scaling matters specifically for KNN. The algorithm classifies by Euclidean dist
 
 ## Model 1: K-Nearest Neighbors
 
-K was tuned manually, starting at K=5 and settling on **K=17** as the value maximizing test accuracy.
+K was chosen with 5-fold cross-validation on the training data only, testing every odd value from 1 to 41. **K=19** had the highest cross-validation accuracy (83.78%). The test set was then used once, to score the final model.
 
-**Accuracy: 83.81%**
+![Cross-validation accuracy by K](k_selection.png)
+
+Accuracy is nearly flat from K=15 upward, so the result does not depend much on the exact K.
+
+**Test accuracy: 83.81%**
 
 | Class | Precision | Recall | F1 | Support |
 |---|---|---|---|---|
@@ -57,12 +61,12 @@ K was tuned manually, starting at K=5 and settling on **K=17** as the value maxi
 
 | | Predicted ≤50K | Predicted >50K |
 |---|---|---|
-| **Actual ≤50K** | 7,777 | 679 |
-| **Actual >50K** | 1,152 | 1,698 |
+| **Actual ≤50K** | 7,776 | 680 |
+| **Actual >50K** | 1,150 | 1,700 |
 
-The headline accuracy conceals a lopsided result. Recall on the majority class is 0.92, but recall on the >50K class is only **0.60** — the model misses 1,152 of 2,850 high earners, roughly 40 percent of them. F1 on the minority class sits at 0.65 against 0.89 for the majority.
+The headline accuracy conceals a lopsided result. Recall on the majority class is 0.92, but recall on the >50K class is only **0.60** — the model misses 1,150 of 2,850 high earners, roughly 40 percent of them. F1 on the minority class sits at 0.65 against 0.89 for the majority.
 
-This is the expected failure mode for distance-based classifiers under class imbalance: with high earners making up a quarter of the data, any given neighborhood of 17 points is likely to be majority ≤50K, so borderline cases get pulled toward the majority label.
+This is the expected failure mode for distance-based classifiers under class imbalance: with high earners making up a quarter of the data, any given neighborhood of 19 points is likely to be majority ≤50K, so borderline cases get pulled toward the majority label.
 
 ## Feature Importance
 
@@ -87,7 +91,7 @@ Education years leads, followed by relationship status, age, and hours worked. O
 
 ## Model 2: AutoGluon AutoML
 
-The same train/test split was passed to `TabularPredictor` with `presets='medium_quality'` and a 200 second time limit. AutoGluon trained 12 model families and stacked an ensemble on top, completing in **43 seconds**.
+The same train/test split was passed to `TabularPredictor` with `presets='medium_quality'` and a 200 second time limit. AutoGluon trained 12 model families and stacked an ensemble on top, completing in **44 seconds**.
 
 ### Leaderboard
 
@@ -99,16 +103,16 @@ The same train/test split was passed to `TabularPredictor` with `presets='medium
 | 4 | LightGBM | 0.8723 |
 | 5 | LightGBMLarge | 0.8710 |
 | 6 | LightGBMXT | 0.8693 |
-| 7 | RandomForestEntr | 0.8518 |
-| 8 | RandomForestGini | 0.8512 |
-| 9 | NeuralNetFastAI | 0.8488 |
-| 10 | ExtraTreesGini | 0.8476 |
-| 11 | ExtraTreesEntr | 0.8472 |
-| 12 | NeuralNetTorch | 0.8429 |
+| 7 | RandomForestEntr | 0.8511 |
+| 8 | RandomForestGini | 0.8509 |
+| 9 | NeuralNetFastAI | 0.8495 |
+| 10 | ExtraTreesGini | 0.8480 |
+| 11 | ExtraTreesEntr | 0.8465 |
+| 12 | NeuralNetTorch | 0.8457 |
 
 Gradient-boosted trees occupy the top six positions. The weighted ensemble assigned CatBoost a weight of 1.0, meaning it found no combination that beat CatBoost alone — the boosted models were too correlated with each other for ensembling to add value.
 
-Notably, the *worst* AutoGluon model (NeuralNetTorch at 84.29 percent) still edges out the tuned KNN.
+Notably, the *worst* AutoGluon model (NeuralNetTorch at 84.57 percent) still edges out the tuned KNN.
 
 **Accuracy: 87.38%**
 
@@ -127,25 +131,25 @@ Notably, the *worst* AutoGluon model (NeuralNetTorch at 84.29 percent) still edg
 
 ## Model Comparison
 
-| Metric | KNN (K=17) | AutoGluon (CatBoost) | Change |
+| Metric | KNN (K=19) | AutoGluon (CatBoost) | Change |
 |---|---|---|---|
 | Accuracy | 83.81% | 87.38% | +3.57 pts |
 | Precision (>50K) | 0.71 | 0.81 | **+0.10** |
 | Recall (>50K) | 0.60 | 0.65 | +0.05 |
 | F1 (>50K) | 0.65 | 0.72 | **+0.07** |
-| False positives | 679 | 436 | −243 |
-| False negatives | 1,152 | 991 | −161 |
-| Training time | Manual K tuning | 43 seconds | |
+| False positives | 680 | 436 | −244 |
+| False negatives | 1,150 | 991 | −159 |
+| Tuning | 5-fold cross-validation over 21 values of K | Automatic, 44 seconds | |
 
-**Where the improvement actually comes from:** the 3.57 point accuracy gain understates the difference. Precision on the minority class jumps 10 points, meaning AutoGluon's high-earner predictions are substantially more trustworthy — false positives fall by 36 percent while it simultaneously catches 161 more true high earners.
+**Where the improvement actually comes from:** the 3.57 point accuracy gain understates the difference. Precision on the minority class jumps 10 points, meaning AutoGluon's high-earner predictions are substantially more trustworthy — false positives fall by 36 percent while it simultaneously catches 159 more true high earners.
 
 **What did not change:** both models struggle with minority-class recall, at 0.60 and 0.65. Neither reliably identifies high earners, because both were optimized for raw accuracy on a dataset where predicting ≤50K everywhere already scores 75 percent. Switching the evaluation metric to F1 or balanced accuracy, or applying class weights, would likely matter more than switching algorithms.
 
 ## Conclusion
 
-An AutoML ensemble outperformed a hand-tuned KNN by 3.57 accuracy points on identical data and splits, with the gain concentrated in minority-class precision rather than spread evenly.
+An AutoML ensemble outperformed a cross-validated KNN by 3.57 accuracy points on identical data and splits, with the gain concentrated in minority-class precision rather than spread evenly.
 
-The result illustrates two things. First, algorithm choice matters: gradient-boosted trees handle the mixed categorical and numerical feature space of census data far better than distance-based methods, and all six boosted variants beat KNN before any tuning. Second, AutoGluon reached that result in 43 seconds of unattended training against manual iteration over K, which is a meaningful argument for using AutoML as a baseline before investing in hand-tuning.
+The result illustrates two things. First, algorithm choice matters: gradient-boosted trees handle the mixed categorical and numerical feature space of census data far better than distance-based methods, and all six boosted variants beat KNN before any tuning. Second, AutoGluon reached that result in 44 seconds of unattended training without any manual model selection, which is a meaningful argument for using AutoML as a baseline before investing in hand-tuning.
 
 Education years, relationship status, and age emerged as the strongest individual predictors of crossing the $50K threshold.
 
@@ -161,8 +165,6 @@ Education years, relationship status, and age emerged as the strongest individua
 
 **Single train/test split.** Both models were evaluated on one 75/25 split with a fixed seed. Cross-validation would give a more stable estimate of the performance gap.
 
-**KNN tuning was informal.** K was adjusted by hand to maximize test accuracy, which risks mild overfitting to the test set. A proper grid search on a validation split would be cleaner.
-
 ## Methods and Tools
 Analysis performed in **Python** using `pandas`, `numpy`, `scikit-learn`, `matplotlib`, `seaborn`, and `autogluon.tabular`.
 
@@ -173,7 +175,7 @@ Techniques applied:
 - Binary target mapping and `LabelEncoder` transformation of seven categorical features
 - Stratified-free 75/25 split via `train_test_split(random_state=42)`
 - Feature standardization with `StandardScaler`, fit on train only to prevent leakage
-- K-Nearest Neighbors classification with manual K tuning
+- K-Nearest Neighbors classification, with K chosen by 5-fold cross-validation on the training data
 - Evaluation via accuracy, precision, recall, F1, and confusion matrix heatmaps rendered with `seaborn.heatmap()`
 - Correlation-based feature ranking with `DataFrame.corrwith()`
 - AutoML training with `TabularPredictor(eval_metric='accuracy')` under `medium_quality` presets and a time budget
@@ -183,7 +185,7 @@ Techniques applied:
 
 | File | Contents |
 |---|---|
-| `knn_autogluon.ipynb` | Full pipeline: preprocessing, KNN classifier, and the AutoGluon comparison |
+| `knn+autogluon.ipynb` | Full pipeline: preprocessing, KNN classifier, and the AutoGluon comparison |
 | `adult-all-1.csv` | Source dataset, headerless |
 
 ## Reference
